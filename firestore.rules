@@ -21,15 +21,20 @@ service cloud.firestore {
 
     // Does a round run in reverse (last to first)? The season's draft.reverse list sets each
     // round; without one, rounds alternate (snake). Must match isReverse() in js/score.js.
-    function isReverse(draft, round) {
-      return ('reverse' in draft && round < draft.reverse.size()) ? draft.reverse[round] == true : round % 2 == 1;
+    function hasPattern(draft, rnd) {
+      return draft.keys().hasAny(['reverse']) && rnd < draft.reverse.size();
     }
-    // Player whose turn it is at a zero-based pick number.
-    function turnPlayer(draft, p) {
+    function isReverse(draft, rnd) {
+      return (hasPattern(draft, rnd) && draft.reverse[rnd] == true)
+        || (!hasPattern(draft, rnd) && rnd % 2 == 1);
+    }
+    // Is it this player's turn at zero-based pick number p?
+    function isTurn(draft, p, playerId) {
       let n = draft.order.size();
-      let round = math.floor(p / n);
       let pos = p % n;
-      return isReverse(draft, round) ? draft.order[n - 1 - pos] : draft.order[pos];
+      let rnd = int((p - pos) / n);
+      return (isReverse(draft, rnd) && playerId == draft.order[n - 1 - pos])
+        || (!isReverse(draft, rnd) && playerId == draft.order[pos]);
     }
 
     match /admins/{uid} {
@@ -99,7 +104,7 @@ service cloud.firestore {
             && get(seasonPath(lid, y)).data.draft.status == 'live'
             && request.resource.data.pickNo == get(seasonPath(lid, y)).data.draft.next
             && pn == string(request.resource.data.pickNo)
-            && request.resource.data.playerId == turnPlayer(get(seasonPath(lid, y)).data.draft, request.resource.data.pickNo)
+            && isTurn(get(seasonPath(lid, y)).data.draft, request.resource.data.pickNo, request.resource.data.playerId)
             && get(/databases/$(database)/documents/leagues/$(lid)/seasons/$(y)/claims/$(request.resource.data.playerId)).data.uid == me()
             && getAfter(seasonPath(lid, y)).data.draft.next == request.resource.data.pickNo + 1
             && getAfter(/databases/$(database)/documents/leagues/$(lid)/seasons/$(y)/taken/$(request.resource.data.filmId)).data.pickNo == request.resource.data.pickNo

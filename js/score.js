@@ -55,7 +55,7 @@ export const parseDate = (v) => {
 
 // Draft order. Each round runs forward (1 to 8) or in reverse (8 to 1). A season can store its
 // own pattern in draft.reverse (one true/false per round); without one, rounds alternate (snake).
-// Must match isReverse() and turnPlayer() in firestore.rules.
+// Must match isReverse() and isTurn() in firestore.rules.
 export const isReverse = (reverse, round) => (Array.isArray(reverse) && round < reverse.length ? !!reverse[round] : round % 2 === 1);
 export function turnPlayer(order, p, reverse) {
   const n = order.length; const round = Math.floor(p / n); const pos = p % n;
