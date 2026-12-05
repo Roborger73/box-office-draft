@@ -1,0 +1,44 @@
+/* Additions for the multi-league app: home, draft room, admin. Uses the tokens in app.css. */
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-family:var(--display);font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--bulb);text-decoration:none;font-size:15px}
+.account{display:flex;align-items:center;gap:10px;font-size:13px;color:#C9CCD8}
+.account img{width:26px;height:26px;border-radius:50%}
+.league-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.league-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;text-decoration:none;color:var(--ink);display:grid;gap:4px}
+.league-card:hover{border-color:var(--muted)}
+.league-card b{font-family:var(--display);font-size:22px;text-transform:uppercase;line-height:1.05}
+.hero-copy{max-width:62ch;font-size:16px;color:#C9CCD8;margin:0}
+.clock{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--marquee);color:var(--marquee-ink);border-radius:14px;padding:18px 20px}
+.clock .k{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--bulb);font-weight:600}
+.clock .who{font-family:var(--display);font-weight:900;font-size:clamp(30px,6vw,48px);text-transform:uppercase;line-height:1}
+.clock .meta{color:#C9CCD8}
+.clock.mine{box-shadow:0 0 0 3px var(--bulb)}
+.board-wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+.board{border-collapse:collapse;width:100%;min-width:720px;font-size:13px}
+.board th{border-bottom:3px solid var(--pc,var(--line));text-align:left}
+.board td{border-top:1px solid var(--line);border-left:1px solid var(--line);padding:8px 10px;height:46px;vertical-align:top}
+.board td.rd{border-left:0;color:var(--muted);font-weight:600;white-space:nowrap;font-size:12px}
+.board td.now{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--bulb)}
+.board td .fs{font-size:11.5px}
+.pool{display:grid;gap:0;max-height:70vh;overflow-y:auto}
+.pool-row{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 14px;border-top:1px solid var(--line)}
+.pool-row:first-child{border-top:0}
+.pool-row.taken{opacity:.45}
+.search{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:7px 10px;min-width:0;width:100%;max-width:340px}
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:860px){.two{grid-template-columns:1fr}}
+.feed{display:grid;gap:6px;font-size:13.5px}
+.feed div{display:flex;gap:8px;align-items:center}
+.copyline{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.copyline code{background:var(--sunk);border-radius:7px;padding:5px 9px;font-size:12.5px;word-break:break-all;min-width:0}
+.order-list{display:grid;gap:6px;max-width:420px}
+.order-list div{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:6px 10px}
+.order-list .n{font-family:var(--display);font-weight:800;width:22px;color:var(--muted)}
+.order-list .grow{flex:1;font-weight:600}
+.over{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+.over svg{display:block;width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.warn-box{background:var(--accent-soft);border-radius:12px;padding:12px 14px;font-size:14px}
+.clock .btn{background:transparent;border-color:rgba(255,200,61,.45);color:var(--marquee-ink)}
+.clock .btn:hover{border-color:var(--bulb)}

@@ -1,0 +1,116 @@
+rules_version = '2';
+
+// Who can do what
+// - Anyone with a link can VIEW leagues, seasons, picks and the film catalog (no sign-in needed).
+// - Site admins (a document at admins/<uid>, added by hand in the Firebase console) edit the
+//   shared film catalog for every league.
+// - A league's commissioners edit their own league: settings, seasons, picks, player links.
+// - Signed-in people join a league with its invite code, claim a player spot, and during a live
+//   draft make a pick only when it's their player's turn, and only for a film nobody has taken.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(me())); }
+    function league(lid) { return get(/databases/$(database)/documents/leagues/$(lid)).data; }
+    function isCommish(lid) { return signedIn() && me() in league(lid).commissioners; }
+    function isMember(lid) { return signedIn() && exists(/databases/$(database)/documents/leagues/$(lid)/members/$(me())); }
+    function seasonPath(lid, y) { return /databases/$(database)/documents/leagues/$(lid)/seasons/$(y); }
+
+    // Player whose turn it is at a zero-based pick number, snake order.
+    function turnPlayer(order, p) {
+      let n = order.size();
+      let round = math.floor(p / n);
+      let pos = p % n;
+      return round % 2 == 0 ? order[pos] : order[n - 1 - pos];
+    }
+
+    match /admins/{uid} {
+      allow read: if signedIn() && me() == uid;
+      allow write: if false; // add admins in the Firebase console
+    }
+
+    match /users/{uid} {
+      allow read: if true;
+      allow write: if signedIn() && me() == uid;
+    }
+
+    match /catalog/{year} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /leagues/{lid} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.commissioners == [me()];
+      allow update: if isCommish(lid) && request.resource.data.commissioners.size() > 0;
+      allow delete: if isCommish(lid);
+
+      // The invite code lives apart from the league so viewers can't read it.
+      match /private/{docId} {
+        allow read, write: if isCommish(lid);
+      }
+
+      match /members/{uid} {
+        allow read: if true;
+        // Join with the league's invite code.
+        allow create: if signedIn() && me() == uid
+          && request.resource.data.code == get(/databases/$(database)/documents/leagues/$(lid)/private/invite).data.code;
+        allow update: if (signedIn() && me() == uid && request.resource.data.code == resource.data.code) || isCommish(lid);
+        allow delete: if (signedIn() && me() == uid) || isCommish(lid);
+      }
+
+      match /seasons/{y} {
+        allow read: if true;
+        allow create, delete: if isCommish(lid);
+        // Commissioners change anything. During a live draft, the person on the clock may
+        // only advance draft.next by one, in the same write that records their pick.
+        allow update: if isCommish(lid) || (
+          isMember(lid)
+          && resource.data.draft.status == 'live'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['draft'])
+          && request.resource.data.draft.diff(resource.data.draft).affectedKeys().hasOnly(['next'])
+          && request.resource.data.draft.next == resource.data.draft.next + 1
+          && existsAfter(/databases/$(database)/documents/leagues/$(lid)/seasons/$(y)/picks/$(string(resource.data.draft.next)))
+        );
+
+        // A player spot claimed by a signed-in member. Document id = player id (p1, p2, ...).
+        match /claims/{pid} {
+          allow read: if true;
+          allow create: if isCommish(lid) || (isMember(lid) && request.resource.data.uid == me());
+          allow update: if isCommish(lid);
+          allow delete: if isCommish(lid) || (signedIn() && resource.data.uid == me());
+        }
+
+        // Picks. Document id = zero-based pick number as a string.
+        match /picks/{pn} {
+          allow read: if true;
+          allow update, delete: if isCommish(lid);
+          allow create: if isCommish(lid) || (
+            isMember(lid)
+            && get(seasonPath(lid, y)).data.draft.status == 'live'
+            && request.resource.data.pickNo == get(seasonPath(lid, y)).data.draft.next
+            && pn == string(request.resource.data.pickNo)
+            && request.resource.data.playerId == turnPlayer(get(seasonPath(lid, y)).data.draft.order, request.resource.data.pickNo)
+            && get(/databases/$(database)/documents/leagues/$(lid)/seasons/$(y)/claims/$(request.resource.data.playerId)).data.uid == me()
+            && getAfter(seasonPath(lid, y)).data.draft.next == request.resource.data.pickNo + 1
+            && getAfter(/databases/$(database)/documents/leagues/$(lid)/seasons/$(y)/taken/$(request.resource.data.filmId)).data.pickNo == request.resource.data.pickNo
+          );
+        }
+
+        // One document per drafted film, so a film can't be taken twice. Create-only.
+        match /taken/{filmId} {
+          allow read: if true;
+          allow update, delete: if isCommish(lid);
+          allow create: if isCommish(lid) || (
+            isMember(lid)
+            && getAfter(/databases/$(database)/documents/leagues/$(lid)/seasons/$(y)/picks/$(string(request.resource.data.pickNo))).data.filmId == filmId
+          );
+        }
+      }
+    }
+  }
+}

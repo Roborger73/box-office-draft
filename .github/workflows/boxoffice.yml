@@ -1,0 +1,41 @@
+name: Update box office
+
+on:
+  schedule:
+    # Every day at 15:00 UTC (10 AM Eastern), after Box Office Mojo posts the previous day's numbers.
+    - cron: "0 15 * * *"
+  workflow_dispatch:
+    inputs:
+      years:
+        description: "Years to fetch, separated by spaces (leave blank for the usual ones)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: boxoffice
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Fetch Box Office Mojo
+        run: node scripts/update-boxoffice.mjs ${{ github.event.inputs.years }}
+      - name: Commit new numbers
+        run: |
+          git config user.name "box-office-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/boxoffice
+          if git diff --cached --quiet; then
+            echo "No changes."
+          else
+            git commit -m "Box office update $(TZ=America/New_York date +%F)"
+            git push
+          fi
