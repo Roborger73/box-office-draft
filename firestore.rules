@@ -19,12 +19,17 @@ service cloud.firestore {
     function isMember(lid) { return signedIn() && exists(/databases/$(database)/documents/leagues/$(lid)/members/$(me())); }
     function seasonPath(lid, y) { return /databases/$(database)/documents/leagues/$(lid)/seasons/$(y); }
 
-    // Player whose turn it is at a zero-based pick number, snake order.
-    function turnPlayer(order, p) {
-      let n = order.size();
+    // Does a round run in reverse (last to first)? The season's draft.reverse list sets each
+    // round; without one, rounds alternate (snake). Must match isReverse() in js/score.js.
+    function isReverse(draft, round) {
+      return ('reverse' in draft && round < draft.reverse.size()) ? draft.reverse[round] == true : round % 2 == 1;
+    }
+    // Player whose turn it is at a zero-based pick number.
+    function turnPlayer(draft, p) {
+      let n = draft.order.size();
       let round = math.floor(p / n);
       let pos = p % n;
-      return round % 2 == 0 ? order[pos] : order[n - 1 - pos];
+      return isReverse(draft, round) ? draft.order[n - 1 - pos] : draft.order[pos];
     }
 
     match /admins/{uid} {
@@ -94,7 +99,7 @@ service cloud.firestore {
             && get(seasonPath(lid, y)).data.draft.status == 'live'
             && request.resource.data.pickNo == get(seasonPath(lid, y)).data.draft.next
             && pn == string(request.resource.data.pickNo)
-            && request.resource.data.playerId == turnPlayer(get(seasonPath(lid, y)).data.draft.order, request.resource.data.pickNo)
+            && request.resource.data.playerId == turnPlayer(get(seasonPath(lid, y)).data.draft, request.resource.data.pickNo)
             && get(/databases/$(database)/documents/leagues/$(lid)/seasons/$(y)/claims/$(request.resource.data.playerId)).data.uid == me()
             && getAfter(seasonPath(lid, y)).data.draft.next == request.resource.data.pickNo + 1
             && getAfter(/databases/$(database)/documents/leagues/$(lid)/seasons/$(y)/taken/$(request.resource.data.filmId)).data.pickNo == request.resource.data.pickNo

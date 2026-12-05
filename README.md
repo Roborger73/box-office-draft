@@ -3,7 +3,7 @@
 Fantasy box office leagues. Each player drafts films from the year's release calendar. Whoever's films earn the most at the domestic box office by January 15 of the following year wins.
 
 - **Many leagues, one site.** Anyone can start a league and send an invite link. People sign in with Google and can belong to several leagues.
-- **Live draft room.** Snake order, an "on the clock" banner and a board that fills in live on everyone's phone. Players can only pick on their own turn; commissioners can pick for anyone.
+- **Live draft room.** Snake, paired (1-8, 8-1, 8-1, 1-8, …) or any custom round order, an "on the clock" banner and a board that fills in live on everyone's phone. Players can only pick on their own turn; commissioners can pick for anyone.
 - **Automatic grosses.** Every morning a GitHub Action reads the same Box Office Mojo table the league sheet used to pull with `IMPORTHTML`, and every league's standings update. Each season is frozen on its January 15 final tally date.
 - **Free to run.** GitHub Pages hosts the site and Firebase stores leagues and picks, both on free plans.
 

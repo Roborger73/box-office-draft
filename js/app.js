@@ -2,11 +2,11 @@ import * as DB from "./data.js";
 import { SITE_NAME, BOX_OFFICE_BASE } from "./config.js";
 import {
   norm, pDate, isoDay, today, MONTHS, fmtDate, money, short, ordinal, esc, parseMoney, parseDate, parseMonthDay,
-  turnPlayer, totalPicks, roleForPick, grossIndex, filmGross, isReleased, standings, phase, parseChart,
+  turnPlayer, isReverse, presetPattern, orderLabel, ORDER_PRESETS, totalPicks, roleForPick, grossIndex, filmGross, isReleased, standings, phase, parseChart,
 } from "./score.js";
 
 const DEFAULT_RULES = (picks, backups) =>
-  `Each player drafts ${picks} films from the coming year's release calendar, plus ${backups} backup pick${backups === 1 ? "" : "s"}. The draft happens in mid-January and runs in snake order.\n\n` +
+  `Each player drafts ${picks} films from the coming year's release calendar, plus ${backups} backup pick${backups === 1 ? "" : "s"}. The draft happens in mid-January, in the round order the commissioner sets.\n\n` +
   `Your score is the combined domestic box office of your active films, counted through January 15 of the following year. Films released late in the year keep earning until that date.\n\n` +
   `A backup pick only counts if it's activated to replace one of your picks, for example when a drafted film leaves the year's release calendar.\n\n` +
   `The player with the highest total on January 15 wins.`;
@@ -326,21 +326,27 @@ function vDraft(s) {
   const rounds = (s.picksPer || 5) + (s.backupsPer || 0);
   const order = d.order && d.order.length === n ? d.order : s.players.map((p) => p.id);
   const done = d.status === "done" || (d.status === "live" && d.next >= total);
-  const onClock = d.status === "live" && !done ? turnPlayer(order, d.next) : null;
+  const onClock = d.status === "live" && !done ? turnPlayer(order, d.next, d.reverse) : null;
+  const pattern = Array.from({ length: rounds }, (_, r) => isReverse(d.reverse, r));
+  const presetKey = Object.keys(ORDER_PRESETS).find((k) => presetPattern(k, rounds).every((v, r) => v === pattern[r]));
   const mine = onClock && S.claims[onClock] && S.user && S.claims[onClock].uid === S.user.uid;
 
   const board = `<div class="board-wrap"><table class="board"><thead><tr><th></th>${order.map((pid) => `<th style="--pc:${pcolor(s, pid)}">${esc(pname(s, pid))}</th>`).join("")}</tr></thead><tbody>
-    ${Array.from({ length: rounds }, (_, rd) => `<tr><td class="rd">${rd < (s.picksPer || 5) ? "Round " + (rd + 1) : "Backup"}</td>${order.map((pid) => {
-      const posInRound = rd % 2 === 0 ? order.indexOf(pid) : n - 1 - order.indexOf(pid);
+    ${Array.from({ length: rounds }, (_, rd) => `<tr><td class="rd">${rd < (s.picksPer || 5) ? "Round " + (rd + 1) : "Backup"}<div class="fs">${pattern[rd] ? n + "-1" : "1-" + n}</div></td>${order.map((pid) => {
+      const posInRound = pattern[rd] ? n - 1 - order.indexOf(pid) : order.indexOf(pid);
       const no = rd * n + posInRound; const p = byNo.get(no); const f = p && films.get(p.filmId);
       return `<td class="${no === d.next && d.status === "live" ? "now" : ""}">${p ? `<div class="ft">${esc(f ? f.title : "?")}</div><div class="fs">#${no + 1}${f && f.date ? " · " + fmtDate(f.date) : ""}</div>` : `<span class="fs">#${no + 1}</span>`}</td>`;
     }).join("")}</tr>`).join("")}</tbody></table></div>`;
 
   if (d.status === "setup") {
-    return `<section style="display:grid;gap:12px"><div><h2>Draft room</h2><p class="sub">${n} players · ${rounds} rounds · snake order · ${total} picks</p></div>
+    return `<section style="display:grid;gap:12px"><div><h2>Draft room</h2><p class="sub">${n} players · ${rounds} rounds · ${total} picks · rounds go ${orderLabel(d.reverse, rounds, n)}</p></div>
     ${!cat || cat.missing || !cat.films.length ? `<div class="warn-box">The ${s.year} film list hasn't been added yet, so there's nothing to draft. ${S.admin ? 'Add it in the <a href="#/admin">film catalog</a>.' : "The site admin adds it."}</div>` : ""}
-    ${cm ? `<div class="panel"><h3>Draft order</h3><p class="note" style="margin:0">Round 1 runs top to bottom, round 2 bottom to top, and so on. Players can draft from their own phones once they've linked themselves to a spot; you can always pick for anyone.</p>
+    ${cm ? `<div class="panel"><h3>Draft order</h3><p class="note" style="margin:0">Players can draft from their own phones once they've linked themselves to a spot; you can always pick for anyone.</p>
       <div class="order-list">${order.map((pid, i) => `<div><span class="n">${i + 1}</span><span class="grow">${esc(pname(s, pid))}</span><span class="note">${S.claims[pid] ? "linked" : "not linked"}</span><button class="btn sm" data-act="ord" data-i="${i}" data-dir="-1" aria-label="Move ${esc(pname(s, pid))} up"${i === 0 ? " disabled" : ""}>↑</button><button class="btn sm" data-act="ord" data-i="${i}" data-dir="1" aria-label="Move ${esc(pname(s, pid))} down"${i === n - 1 ? " disabled" : ""}>↓</button></div>`).join("")}</div>
+      <h3 style="margin-top:6px">Round order</h3>
+      <div class="form-row"><div class="seg" role="group" aria-label="Round order style">${Object.entries(ORDER_PRESETS).map(([k, v]) => `<button data-act="preset" data-v="${k}" aria-pressed="${presetKey === k}">${v.label}</button>`).join("")}<button aria-pressed="${!presetKey}" disabled>Custom</button></div>
+        <span class="note">Snake goes 1-${n}, ${n}-1, 1-${n}… Paired goes 1-${n}, ${n}-1, ${n}-1, 1-${n}, 1-${n}, ${n}-1… Tap a round to flip it.</span></div>
+      <div class="form-row">${pattern.map((rev, r) => `<button class="btn sm" data-act="fliprd" data-r="${r}" aria-label="Flip ${r < (s.picksPer || 5) ? "round " + (r + 1) : "backup round"}">${r < (s.picksPer || 5) ? "R" + (r + 1) : "Backup"}: ${rev ? n + "-1" : "1-" + n}</button>`).join("")}</div>
       <div class="form-row"><button class="btn" data-act="shuffle">Shuffle order</button><button class="btn primary" data-act="startdraft"${S.picks.length ? "" : ""}>${d.next > 0 ? "Resume draft" : "Start the draft"}</button></div></div>`
       : `<div class="empty">The draft hasn't started yet. It's scheduled for ${fmtDate(s.draftDate, true)}. Keep this page open on draft night; it updates live.</div>`}
     ${board}</section>`;
@@ -597,7 +603,7 @@ root.addEventListener("click", async (e) => {
       if (S.seasons.some((x) => x.year === y)) return toast("There's already a " + y + " season.");
       const last = S.seasons[0];
       const players = last ? last.players.map((p) => ({ ...p })) : [];
-      const seasonDoc = { year: y, edition: last ? (last.edition || 1) + 1 : 1, draftDate: y + "-01-15", endDate: (y + 1) + "-01-15", players, picksPer: S.league.picksPer || 5, backupsPer: S.league.backupsPer ?? 1, draft: { status: "setup", order: players.map((p) => p.id), next: 0 }, adjust: {}, notes: "" };
+      const seasonDoc = { year: y, edition: last ? (last.edition || 1) + 1 : 1, draftDate: y + "-01-15", endDate: (y + 1) + "-01-15", players, picksPer: S.league.picksPer || 5, backupsPer: S.league.backupsPer ?? 1, draft: { status: "setup", order: players.map((p) => p.id), next: 0, ...(last && last.draft && last.draft.reverse ? { reverse: last.draft.reverse } : {}) }, adjust: {}, notes: "" };
       await act(() => DB.createSeason(S.lid, seasonDoc), "Created the " + y + " season.");
       openSeason(y); return;
     }
@@ -618,6 +624,15 @@ root.addEventListener("click", async (e) => {
       const order = (s.draft.order || s.players.map((p) => p.id)).slice(); const i = +b.dataset.i, j = i + +b.dataset.dir;
       [order[i], order[j]] = [order[j], order[i]]; return act(() => DB.updateSeason(S.lid, s.year, { "draft.order": order }));
     }
+    case "preset": {
+      const rounds = (s.picksPer || 5) + (s.backupsPer || 0);
+      return act(() => DB.updateSeason(S.lid, s.year, { "draft.reverse": presetPattern(b.dataset.v, rounds) }), ORDER_PRESETS[b.dataset.v].label + " order set.");
+    }
+    case "fliprd": {
+      const rounds = (s.picksPer || 5) + (s.backupsPer || 0);
+      const pat = Array.from({ length: rounds }, (_, r) => isReverse(s.draft && s.draft.reverse, r)); const r = +b.dataset.r; pat[r] = !pat[r];
+      return act(() => DB.updateSeason(S.lid, s.year, { "draft.reverse": pat }));
+    }
     case "shuffle": {
       const order = s.players.map((p) => p.id); for (let i = order.length - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [order[i], order[j]] = [order[j], order[i]]; }
       return act(() => DB.updateSeason(S.lid, s.year, { "draft.order": order }), "Order shuffled.");
@@ -631,7 +646,7 @@ root.addEventListener("click", async (e) => {
     case "pausedraft": return act(() => DB.updateSeason(S.lid, s.year, { "draft.status": "setup" }), "Draft paused. Resume it from the draft room.");
     case "finishdraft": return act(() => DB.updateSeason(S.lid, s.year, { "draft.status": "done" }), "Draft closed.");
     case "pick": {
-      const d = s.draft; const pid = turnPlayer(d.order, d.next);
+      const d = s.draft; const pid = turnPlayer(d.order, d.next, d.reverse);
       b.disabled = true;
       return act(() => DB.makePick(S.lid, s.year, { pickNo: d.next, filmId: b.dataset.film, playerId: pid, role: roleForPick(s, d.next) }, S.user.uid));
     }

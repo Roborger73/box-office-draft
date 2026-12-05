@@ -53,11 +53,22 @@ export const parseDate = (v) => {
   return undefined;
 };
 
-// Snake order: whose turn is zero-based pick p. Must match turnPlayer() in firestore.rules.
-export function turnPlayer(order, p) {
+// Draft order. Each round runs forward (1 to 8) or in reverse (8 to 1). A season can store its
+// own pattern in draft.reverse (one true/false per round); without one, rounds alternate (snake).
+// Must match isReverse() and turnPlayer() in firestore.rules.
+export const isReverse = (reverse, round) => (Array.isArray(reverse) && round < reverse.length ? !!reverse[round] : round % 2 === 1);
+export function turnPlayer(order, p, reverse) {
   const n = order.length; const round = Math.floor(p / n); const pos = p % n;
-  return round % 2 === 0 ? order[pos] : order[n - 1 - pos];
+  return isReverse(reverse, round) ? order[n - 1 - pos] : order[pos];
 }
+// Built-in patterns, for a given number of rounds.
+export const ORDER_PRESETS = {
+  snake: { label: "Snake", round: (r) => r % 2 === 1 },
+  paired: { label: "Paired", round: (r) => Math.floor((r + 1) / 2) % 2 === 1 }, // 1-8, 8-1, 8-1, 1-8, 1-8, 8-1 ...
+};
+export const presetPattern = (key, rounds) => Array.from({ length: rounds }, (_, r) => ORDER_PRESETS[key].round(r));
+// "1-8, 8-1, 8-1, 1-8" for n players.
+export const orderLabel = (reverse, rounds, n) => Array.from({ length: rounds }, (_, r) => (isReverse(reverse, r) ? n + "-1" : "1-" + n)).join(", ");
 export const totalPicks = (season) => season.players.length * ((season.picksPer || 5) + (season.backupsPer || 0));
 export const roleForPick = (season, p) => (Math.floor(p / season.players.length) < (season.picksPer || 5) ? "pick" : "backup");
 
